@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1730">
+<title>Bingo Remote</title>
+<style>
+  :root { --bg:#0b1730; --panel:#13264a; --panel2:#1a3262; --text:#f4f7ff; --muted:#a9b8dc; --accent:#ffd23f; --off:#22365f;
+          --B:#2f7df6; --I:#e5484d; --N:#e8ecf5; --G:#2fb868; --O:#f59e0b; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+         padding: 14px 16px calc(24px + env(safe-area-inset-bottom)); max-width: 560px; margin-inline:auto; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  h1 { font-size: 18px; margin: 0; letter-spacing:.08em; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing:.12em; color: var(--muted); margin: 22px 0 8px; }
+  header { display:flex; justify-content:space-between; align-items:center; }
+  .conn { font-size: 13px; color: var(--muted); } .conn::before { content:"●"; color:#2fb868; margin-right:6px; } .conn.off::before { color:#e5484d; }
+
+  .now { display:flex; align-items:center; gap:16px; background:var(--panel); border-radius:18px; padding:14px; margin-top:14px; }
+  .ball { --c:var(--N); width:96px; height:96px; flex:none; border-radius:50%; display:grid; place-items:center; text-align:center; line-height:1; color:#0b1730;
+          background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--c) 70%, #fff), var(--c) 55%); }
+  .ball.B{--c:var(--B);color:#fff} .ball.I{--c:var(--I);color:#fff} .ball.G{--c:var(--G);color:#04230f} .ball.O{--c:var(--O)}
+  .ball .l { font-size: 18px; font-weight:700; } .ball .n { font-size: 42px; font-weight: 800; }
+  .ball.empty .n { font-size: 16px; font-weight: 600; }
+  .info b { font-size: 22px; } .info div { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .bar { height: 6px; background: var(--off); border-radius: 3px; margin-top: 10px; overflow: hidden; } .bar i { display:block; height:100%; background: var(--accent); width:0; }
+
+  .big { width:100%; padding: 22px; font-size: 24px; font-weight: 800; border-radius: 16px; background: var(--accent); color:#231a00; margin-top: 14px; }
+  .big.pause { background: #ff8a4c; }
+  .big:disabled, .btn:disabled { opacity:.45; }
+  .row { display:flex; gap:10px; margin-top:10px; }
+  .btn { flex:1; padding: 16px 10px; border-radius: 14px; background: var(--panel2); font-weight:700; font-size: 16px; }
+  .btn.sel { background: var(--accent); color:#231a00; }
+  .btn.danger { background:#7a1f2b; }
+
+  .speed { display:flex; align-items:center; gap:10px; background:var(--panel); border-radius:14px; padding:10px; }
+  .speed .btn { flex:none; width:64px; font-size:26px; padding:8px; }
+  .speed output { flex:1; text-align:center; font-size: 20px; font-weight:800; color: var(--accent); }
+  input[type=range] { width:100%; accent-color: var(--accent); height: 36px; margin-top:6px; }
+
+  .pats { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; }
+  .pat { background:var(--panel2); border:3px solid transparent; border-radius:14px; padding:8px 4px 10px; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12px; font-weight:700; text-align:center; }
+  .pat[aria-pressed="true"] { border-color: var(--accent); }
+  .mini { display:grid; grid-template-columns:repeat(5,1fr); gap:2px; width:54px; aspect-ratio:1; }
+  .mini div { background: var(--off); border-radius:20%; font-size:0; } .mini div.on { background: var(--accent); }
+
+  .voices { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+  .toggle { display:flex; justify-content:space-between; align-items:center; background:var(--panel); border-radius:14px; padding:14px 16px; font-weight:700; width:100%; }
+  .sw { width:52px; height:30px; border-radius:15px; background:var(--off); position:relative; transition:.2s; } .sw::after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; transition:.2s; }
+  [aria-pressed="true"] > .sw { background: #2fb868; } [aria-pressed="true"] > .sw::after { left:25px; }
+  .note { color: var(--muted); font-size: 13px; margin: 8px 2px 0; line-height: 1.4; }
+
+  .recent { display:flex; gap:8px; flex-wrap:wrap; }
+  .pill { --c:var(--N); background:var(--c); color:#0b1730; border-radius:999px; padding:6px 12px; font-weight:800; font-size:15px; }
+  .pill.B{--c:var(--B);color:#fff} .pill.I{--c:var(--I);color:#fff} .pill.G{--c:var(--G);color:#04230f} .pill.O{--c:var(--O)}
+
+  .gate { position:fixed; inset:0; background:var(--bg); display:grid; place-items:center; padding:24px; z-index:10; }
+  .gate[hidden], [hidden] { display: none !important; }
+  .gate form { width:100%; max-width:340px; text-align:center; }
+  .gate input { width:100%; font-size:32px; text-align:center; letter-spacing:.3em; padding:14px; border-radius:14px; border:2px solid var(--panel2); background:var(--panel); color:var(--text); margin:16px 0; }
+  .err { color:#ff8a8a; min-height:1.4em; }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#7a1f2b; padding:10px 16px; border-radius:12px; font-weight:700; z-index:20; }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<header><h1>🎱 BINGO REMOTE</h1><span class="conn off" id="conn">connecting</span></header>
+
+<div class="now">
+  <div class="ball empty" id="ball"><div><div class="l"></div><div class="n">Ready</div></div></div>
+  <div class="info"><b id="count">0 of 75</b><div id="status">Not started</div><div class="bar"><i id="bar"></i></div></div>
+</div>
+
+<button class="big" id="play">▶ START GAME</button>
+<div class="row"><button class="btn" id="next">Call next ⏭</button></div>
+
+<h2>Speed between calls</h2>
+<div class="speed">
+  <button class="btn" id="slower" aria-label="Slower">−</button>
+  <output id="speedOut">8 s</output>
+  <button class="btn" id="faster" aria-label="Faster">+</button>
+</div>
+<label for="speed" style="position:absolute;left:-9999px">Seconds between calls</label>
+<input type="range" id="speed" min="2" max="30" step="1" value="8">
+<div class="note">Left = faster (2 s) · Right = slower (30 s)</div>
+
+<h2>Announcer voice</h2>
+<button class="toggle" id="voiceOn" aria-pressed="false"><span>Speak each call out loud</span><span class="sw"></span></button>
+<div class="voices" id="voices" style="margin-top:10px"></div>
+<div class="row"><button class="btn" id="test">🔊 Test voice on the screen</button></div>
+<div class="note">The voice plays on the display screen. The first time, click once on the display page to allow sound.</div>
+
+<h2>Game being played</h2>
+<div class="pats" id="pats"></div>
+
+<h2>Recent calls</h2>
+<div class="recent" id="recent"></div>
+
+<h2>Game</h2>
+<div class="row"><button class="btn danger" id="newGame">Start a new game</button></div>
+
+<div class="gate" id="gate" hidden>
+  <form id="gateForm">
+    <h1>BINGO REMOTE</h1>
+    <p>Enter the caller PIN</p>
+    <input id="pin" inputmode="numeric" autocomplete="off" aria-label="PIN" maxlength="12">
+    <div class="err" id="gateErr" role="alert"></div>
+    <button class="big" type="submit">Unlock</button>
+  </form>
+</div>
+
+<script src="/shared.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let S = null, pin = '';
+try { pin = localStorage.getItem('bingo-pin') || ''; } catch (e) {}
+
+async function cmd(c, value) {
+  try {
+    const r = await fetch('/api/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: c, value, pin }) });
+    if (r.status === 401 || r.status === 429) { const j = await r.json(); showGate(j.error); return false; }
+    if (!r.ok) throw new Error();
+    return true;
+  } catch (e) { toast('Could not reach the server'); return false; }
+}
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2500); }
+function showGate(msg) { $('gate').hidden = false; $('gateErr').textContent = msg || ''; $('pin').value = ''; $('pin').focus(); }
+$('gateForm').onsubmit = async e => {
+  e.preventDefault(); pin = $('pin').value.trim();
+  if (await cmd('auth')) { try { localStorage.setItem('bingo-pin', pin); } catch (e) {} $('gate').hidden = true; }
+};
+
+$('pats').innerHTML = PATTERNS.map(p => `<button class="pat" data-id="${p.id}" aria-pressed="false"><div class="mini">${miniHTML(p.frames[0])}</div>${p.name}</button>`).join('');
+$('voices').innerHTML = VOICES.map(v => `<button class="btn" data-v="${v.id}">${v.id[0] === 'f' ? '👩' : '👨'} ${v.label}</button>`).join('');
+
+$('play').onclick = () => cmd(S.running ? 'pause' : 'play');
+$('next').onclick = () => cmd('next');
+$('slower').onclick = () => cmd('speed', S.speed + 1);
+$('faster').onclick = () => cmd('speed', S.speed - 1);
+$('speed').oninput = e => { $('speedOut').textContent = e.target.value + ' s'; };
+$('speed').onchange = e => cmd('speed', +e.target.value);
+$('voiceOn').onclick = () => cmd('voiceOn', !S.voiceOn);
+$('voices').onclick = e => { const b = e.target.closest('[data-v]'); if (b) cmd('voiceSlot', b.dataset.v); };
+$('test').onclick = () => cmd('test');
+$('pats').onclick = e => { const b = e.target.closest('.pat'); if (b) cmd('pattern', b.dataset.id); };
+$('newGame').onclick = () => { if (confirm('Start a new game? All called numbers will be cleared.')) cmd('new'); };
+
+function render() {
+  const c = S.called, last = c[c.length - 1], done = c.length >= 75;
+  const b = $('ball'); b.className = 'ball' + (last ? ' ' + letterOf(last) : ' empty');
+  b.innerHTML = last ? `<div><div class="l">${letterOf(last)}</div><div class="n">${last}</div></div>` : '<div><div class="l"></div><div class="n">Ready</div></div>';
+  $('count').textContent = `${c.length} of 75 called`;
+  $('status').textContent = done ? 'Game over' : S.running ? `Calling every ${S.speed} s` : c.length ? 'Paused' : 'Not started';
+  $('play').textContent = done ? '✔ GAME OVER' : S.running ? '⏸ PAUSE' : c.length ? '▶ RESUME' : '▶ START GAME';
+  $('play').className = 'big' + (S.running ? ' pause' : ''); $('play').disabled = $('next').disabled = done;
+  $('speed').value = S.speed; $('speedOut').textContent = S.speed + ' s';
+  $('voiceOn').setAttribute('aria-pressed', S.voiceOn);
+  document.querySelectorAll('[data-v]').forEach(x => x.classList.toggle('sel', x.dataset.v === S.voiceSlot));
+  document.querySelectorAll('.pat').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === S.pattern));
+  $('recent').innerHTML = c.slice(-8).reverse().map(n => `<span class="pill ${letterOf(n)}">${letterOf(n)} ${n}</span>`).join('') || '<span class="note">None yet</span>';
+  if (S.pinRequired && !pin) showGate();
+}
+setInterval(() => { if (S) $('bar').style.width = (S.running ? Math.min(100, (S.elapsed + Date.now() - S.recvAt) / (S.speed * 10)) : 0) + '%'; }, 150);
+connect(s => { S = s; render(); }, ok => { $('conn').textContent = ok ? 'connected' : 'reconnecting'; $('conn').classList.toggle('off', !ok); });
+</script>
+</body>
+</html>

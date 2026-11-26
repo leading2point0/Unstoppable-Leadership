@@ -15,7 +15,7 @@
   body {
     background: radial-gradient(1200px 700px at 50% -10%, #17306a 0%, var(--bg) 60%);
     color: var(--text); font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
-    display: grid; grid-template-rows: auto 1fr auto auto; gap: 1.2vh; padding: 1.5vh 1.5vw; overflow: hidden;
+    display: grid; grid-template-rows: auto 1fr auto; gap: 1.2vh; padding: 1.5vh 1.5vw; overflow: hidden;
   }
   button, select { font: inherit; color: inherit; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -57,8 +57,8 @@
 
   /* Pattern */
   .pattern-name { font-size: clamp(20px, 2.8vw, 54px); font-weight: 800; color: var(--accent); text-align: center; margin-bottom: 1vh; }
-  .mini { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5vh; width: min(100%, 20vh); aspect-ratio: 1; }
-  .mini div { background: var(--off); border-radius: 22%; display: grid; place-items: center; font-size: 1.6vh; color: var(--offtext); transition: background .3s; }
+  .mini { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: .5vh; width: min(100%, 20vh); aspect-ratio: 1; }
+  .mini div { min-height: 0; overflow: hidden; line-height: 1; background: var(--off); border-radius: 22%; display: grid; place-items: center; font-size: 1.6vh; color: var(--offtext); transition: background .3s; }
   .mini div.on { background: var(--accent); color: #231a00; }
   .mini.thumb { width: 100%; gap: 2px; }
   .mini.thumb div { font-size: 0; }
@@ -111,6 +111,16 @@
     .cell { font-size: 2.6vw; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  [hidden] { display: none !important; }
+  .badges { justify-content: flex-end; display: flex; min-height: 3.4vh; gap: .6vw; align-items: center; transition: opacity .4s; z-index: 5; }
+  .badge { background: rgba(19,38,74,.92); border: 1px solid #2a4380; border-radius: 999px; padding: .6vh 1vw; font-size: clamp(12px, 1.1vw, 20px); font-weight: 600; color: var(--muted); }
+  .badge.ghost { cursor: pointer; color: var(--text); } .badge.alert { background: var(--accent); color: #231a00; animation: glow 1s infinite alternate; }
+  #paused { background: #7a1f2b; color: #fff; opacity: 1 !important; }
+  .badges.hide .ghost, .badges.hide #where { opacity: 0; pointer-events: none; }
+  .badges .alert { opacity: 1 !important; pointer-events: auto !important; }
+  .offline { position: fixed; top: 1vh; left: 50%; transform: translateX(-50%); background: #7a1f2b; padding: .5vh 1.5vw; border-radius: 999px; font-weight: 700; z-index: 9; }
+  .progress { position: fixed; left: 0; bottom: 0; }
+  body { grid-template-rows: auto 1fr auto auto; }
 </style>
 </head>
 <body>
@@ -138,177 +148,106 @@
 
 <section class="board" id="board" aria-label="Called numbers board"></section>
 
-<footer class="controls" id="controls" style="position:relative">
-  <button class="btn primary" id="playBtn">▶ Start</button>
-  <button class="btn" id="nextBtn" title="Call the next number now (N)">Call next ⏭</button>
-  <div class="speed">
-    <button class="btn" id="slower" title="Slower (←)" aria-label="Slower">−</button>
-    <label for="speed" style="position:absolute;left:-9999px">Seconds between calls</label>
-    <input id="speed" type="range" min="2" max="30" step="1" value="8">
-    <button class="btn" id="faster" title="Faster (→)" aria-label="Faster">+</button>
-    <output id="speedOut" for="speed">every 8 s</output>
-  </div>
-  <button class="btn" id="patBtn">🎯 Choose game</button>
-  <button class="btn" id="voiceBtn" aria-pressed="false">🔇 Voice off</button>
-  <button class="btn" id="fsBtn">⛶ Full screen</button>
-  <button class="btn danger" id="newBtn">New game</button>
-  <div class="progress" id="progress"></div>
-</footer>
+<div class="progress" id="progress"></div>
+<div class="badges" id="badges">
+  <span id="paused" class="badge" hidden>⏸ PAUSED</span>
+  <button class="badge ghost" id="soundBtn" hidden></button>
+  <button class="badge ghost" id="fsBtn" title="Full screen (F)">⛶ Full screen</button>
+  <span class="badge" id="where"></span>
+</div>
+<div id="offline" class="offline" hidden>Reconnecting…</div>
 
-<dialog id="dlg" aria-labelledby="dlgTitle">
-  <h2 id="dlgTitle">Choose the game pattern</h2>
-  <div class="grid" id="pickGrid"></div>
-  <p class="help">Shortcuts: <kbd>Space</kbd> start/pause · <kbd>N</kbd> call next · <kbd>←</kbd>/<kbd>→</kbd> slower/faster · <kbd>G</kbd> choose game · <kbd>V</kbd> voice · <kbd>F</kbd> full screen</p>
-  <p style="text-align:right;margin:1vh 0 0"><button class="btn primary" id="dlgClose">Done</button></p>
-</dialog>
-
+<script src="/shared.js"></script>
 <script>
-/* ---------- Standard 75-ball bingo ----------
-   B 1-15, I 16-30, N 31-45, G 46-60, O 61-75. Each number is called once, in random order.
-   The order is a Fisher-Yates shuffle driven by crypto.getRandomValues, fixed at game start
-   so a page refresh resumes the same game instead of re-rolling it. */
-const LETTERS = 'BINGO';
-const letterOf = n => LETTERS[Math.floor((n - 1) / 15)];
-
-/* ---------- Patterns: 5x5 grids, X = square to cover. Multiple frames cycle on screen
-   (e.g. "Standard" shows every way to win). Centre square is the FREE space. ---------- */
-const ALL = ['XXXXX','XXXXX','XXXXX','XXXXX','XXXXX'];
-const PATTERNS = [
-  { id: 'standard', name: 'Standard (any line)', note: 'Any 5 in a row: across, down or diagonal. Free space counts.',
-    frames: [['.....','XXXXX','.....','.....','.....'], ['...X.','...X.','...X.','...X.','...X.'], ['X....','.X...','..X..','...X.','....X'], ['....X','...X.','..X..','.X...','X....']] },
-  { id: 'corners', name: 'Four Corners', note: 'Cover all four corner squares.', frames: [['X...X','.....','.....','.....','X...X']] },
-  { id: 'cornerscenter', name: 'Four Corners + Center', note: 'Four corners plus the free space.', frames: [['X...X','.....','..X..','.....','X...X']] },
-  { id: 'blackout', name: 'Blackout (Coverall)', note: 'Cover every square on the card.', frames: [ALL] },
-  { id: 't', name: 'Letter T', note: 'Top row plus the middle column.', frames: [['XXXXX','..X..','..X..','..X..','..X..']] },
-  { id: 'l', name: 'Letter L', note: 'First column plus the bottom row.', frames: [['X....','X....','X....','X....','XXXXX']] },
-  { id: 'x', name: 'Letter X', note: 'Both diagonals.', frames: [['X...X','.X.X.','..X..','.X.X.','X...X']] },
-  { id: 'plus', name: 'Plus Sign', note: 'Middle row plus middle column.', frames: [['..X..','..X..','XXXXX','..X..','..X..']] },
-  { id: 'h', name: 'Letter H', note: 'First and last columns plus the middle row.', frames: [['X...X','X...X','XXXXX','X...X','X...X']] },
-  { id: 'u', name: 'Letter U', note: 'First and last columns plus the bottom row.', frames: [['X...X','X...X','X...X','X...X','XXXXX']] },
-  { id: 'n', name: 'Letter N', note: 'First and last columns plus the diagonal.', frames: [['X...X','XX..X','X.X.X','X..XX','X...X']] },
-  { id: 'z', name: 'Letter Z', note: 'Top row, bottom row and the diagonal.', frames: [['XXXXX','...X.','..X..','.X...','XXXXX']] },
-  { id: 'frame', name: 'Picture Frame', note: 'The entire outside edge of the card.', frames: [['XXXXX','X...X','X...X','X...X','XXXXX']] },
-  { id: 'inside', name: 'Inside Square', note: 'The 3x3 ring around the free space.', frames: [['.....','.XXX.','.X.X.','.XXX.','.....']] },
-  { id: 'diamond', name: 'Diamond', note: 'Diamond shape through the edge midpoints.', frames: [['..X..','.X.X.','X...X','.X.X.','..X..']] },
-  { id: 'stamp', name: 'Postage Stamp', note: 'A 2x2 block in any one corner.', frames: [['XX...','XX...','.....','.....','.....'], ['...XX','...XX','.....','.....','.....'], ['.....','.....','.....','XX...','XX...'], ['.....','.....','.....','...XX','...XX']] },
-];
-
-/* ---------- State (persisted so a refresh never loses the game) ---------- */
-const KEY = 'bingo-caller-v1';
 const $ = id => document.getElementById(id);
-const newOrder = () => {
-  const a = Array.from({ length: 75 }, (_, i) => i + 1), r = new Uint32Array(75);
-  crypto.getRandomValues(r);
-  for (let i = 74; i > 0; i--) { const j = r[i] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
-};
-let S = { order: newOrder(), n: 0, pattern: 'standard', speed: 8, voice: false };
-try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.order && saved.order.length === 75) S = { ...S, ...saved }; } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
-let running = false, elapsed = 0;
+let S = null, frameIdx = 0, lastN = null, voiceReady = false, lastTest = null;
 
-/* ---------- Render ---------- */
 function buildBoard() {
   $('board').innerHTML = [...LETTERS].map((L, r) =>
     `<div class="row" data-l="${L}"><div class="hd">${L}</div>${Array.from({ length: 15 }, (_, i) => `<div class="cell" id="c${r * 15 + i + 1}">${r * 15 + i + 1}</div>`).join('')}</div>`).join('');
 }
-function miniHTML(frame, thumb) {
-  let h = '';
-  frame.forEach((row, r) => [...row].forEach((ch, c) => {
-    const free = r === 2 && c === 2;
-    h += `<div class="${ch === 'X' ? 'on' : ''}">${free ? '★' : ''}</div>`;
-  }));
-  return h;
-}
-let frameIdx = 0;
 function renderPattern() {
-  const p = PATTERNS.find(x => x.id === S.pattern) || PATTERNS[0];
-  $('patName').textContent = p.name;
-  $('patNote').textContent = p.note;
+  const p = patternOf(S.pattern);
+  $('patName').textContent = p.name; $('patNote').textContent = p.note;
   $('patGrid').innerHTML = miniHTML(p.frames[frameIdx % p.frames.length]);
-  document.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === S.pattern));
 }
 function render(animate) {
-  const called = S.order.slice(0, S.n);
-  for (let i = 1; i <= 75; i++) { const c = $('c' + i); c.classList.remove('called', 'latest'); }
+  const called = S.called, last = called[called.length - 1];
+  for (let i = 1; i <= 75; i++) $('c' + i).classList.remove('called', 'latest');
   called.forEach(n => $('c' + n).classList.add('called'));
-  const last = called[called.length - 1];
   if (last) $('c' + last).classList.add('latest');
-
   const b = $('ball');
   b.className = 'ball' + (last ? ' ' + letterOf(last) : ' empty');
-  b.innerHTML = last ? `<div><div class="l">${letterOf(last)}</div><div class="n">${last}</div></div>` : `<div><div class="l"></div><div class="n">${S.n ? '' : 'Ready'}</div></div>`;
+  b.innerHTML = last ? `<div><div class="l">${letterOf(last)}</div><div class="n">${last}</div></div>` : `<div><div class="l"></div><div class="n">Ready</div></div>`;
   if (animate && last) { void b.offsetWidth; b.classList.add('pop'); }
-
   const prev = called.slice(-5, -1).reverse();
   $('recent').innerHTML = prev.length ? prev.map((n, i) => `<div class="chip ${letterOf(n)}"><i>${letterOf(n)}</i>${n}<small>${i + 1} ago</small></div>`).join('') : '<div class="pattern-note">Numbers called will appear here.</div>';
-  $('countCalled').textContent = S.n; $('countLeft').textContent = 75 - S.n;
-  $('speed').value = S.speed; $('speedOut').textContent = `every ${S.speed} s`;
-  $('voiceBtn').textContent = S.voice ? '🔊 Voice on' : '🔇 Voice off'; $('voiceBtn').setAttribute('aria-pressed', S.voice);
-  $('playBtn').textContent = S.n >= 75 ? '✔ Game over' : running ? '⏸ Pause' : (S.n ? '▶ Resume' : '▶ Start');
-  $('playBtn').disabled = S.n >= 75; $('nextBtn').disabled = S.n >= 75;
+  $('countCalled').textContent = called.length; $('countLeft').textContent = 75 - called.length;
+  $('paused').hidden = S.running || called.length === 0 || called.length >= 75;
+  renderPattern(); renderSound();
 }
 
-/* ---------- Calling ---------- */
-function speak(n) {
-  if (!S.voice || !('speechSynthesis' in window)) return;
+/* ---------- Announcer voices ----------
+   Browsers expose whichever voices the display device has installed, so we sort the English voices
+   into female/male by name and map them to four slots. Pitch/rate differ per slot so the four
+   options still sound distinct on devices that only have one voice per gender. */
+const FEMALE = /zira|jenny|aria|sonia|libby|hazel|susan|samantha|karen|moira|tessa|victoria|fiona|serena|allison|ava|emma|joanna|salli|kendra|female|google us english/i;
+const MALE = /david|mark|guy|davis|ryan|george|james|alex|daniel|fred|tom|aaron|arthur|oliver|rishi|male|matthew|joey/i;
+const PROFILE = { f1: { pitch: 1.1, rate: .92 }, f2: { pitch: 1.3, rate: .88 }, m1: { pitch: .9, rate: .92 }, m2: { pitch: .7, rate: .88 } };
+function pickVoice(slot) {
+  const en = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+  const fem = en.filter(v => FEMALE.test(v.name)), mal = en.filter(v => !FEMALE.test(v.name) && MALE.test(v.name));
+  const list = slot[0] === 'f' ? fem : mal, i = slot[1] === '1' ? 0 : 1;
+  return list[i] || list[0] || en[0] || null;
+}
+function say(text, slot) {
+  if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(`${letterOf(n)}. ${n}`); u.rate = 0.85;
+  const u = new SpeechSynthesisUtterance(text), v = pickVoice(slot), p = PROFILE[slot];
+  if (v) { u.voice = v; u.lang = v.lang; }
+  u.pitch = p.pitch; u.rate = p.rate; u.volume = 1;
   speechSynthesis.speak(u);
 }
-function callNext() {
-  if (S.n >= 75) return;
-  S.n++; elapsed = 0; save();
-  if (S.n >= 75) running = false;
-  render(true); speak(S.order[S.n - 1]);
+const callText = n => `${letterOf(n)}. ${n}.`;
+function renderSound() {
+  const btn = $('soundBtn');
+  if (!S.voiceOn || !('speechSynthesis' in window)) { btn.hidden = true; return; }
+  btn.hidden = false;
+  const v = voiceReady ? pickVoice(S.voiceSlot) : null;
+  btn.textContent = voiceReady ? `🔊 ${VOICES.find(x => x.id === S.voiceSlot).label}${v ? ' · ' + v.name.replace(/^Microsoft |^Google /, '') : ''}` : '🔈 Click here once to enable the announcer';
+  btn.classList.toggle('alert', !voiceReady);
 }
-function setRunning(v) { running = v && S.n < 75; elapsed = 0; render(); }
-setInterval(() => {
-  if (running) {
-    elapsed += 100;
-    if (elapsed >= S.speed * 1000) callNext();
-  }
-  $('progress').style.width = running ? Math.min(100, elapsed / (S.speed * 10)) + '%' : '0';
+$('soundBtn').onclick = () => { voiceReady = true; say('Voice enabled', S.voiceSlot); renderSound(); };
+document.addEventListener('click', () => { if (!voiceReady) { voiceReady = true; renderSound(); } }, { once: true });
+speechSynthesis.onvoiceschanged = () => S && renderSound();
+
+function onState(next) {
+  const first = S === null, prevCalled = S ? S.called.length : 0;
+  S = next;
+  const grew = !first && next.called.length > prevCalled;
+  if (lastN === null) lastN = next.called.length;
+  render(grew);
+  if (grew && S.voiceOn && voiceReady) say(callText(next.called[next.called.length - 1]), S.voiceSlot);
+  if (lastTest !== null && next.testSeq !== lastTest && voiceReady) say('Voice test. B. 12. O. 68.', S.voiceSlot);
+  lastTest = next.testSeq;
+}
+
+setInterval(() => { // progress bar to next call, interpolated between server updates
+  if (!S) return;
+  const el = S.running ? S.elapsed + (Date.now() - S.recvAt) : 0;
+  $('progress').style.width = Math.min(100, el / (S.speed * 10)) + '%';
 }, 100);
-setInterval(() => { // cycle multi-frame patterns (e.g. Standard shows every way to win)
-  const p = PATTERNS.find(x => x.id === S.pattern);
-  if (p && p.frames.length > 1) { frameIdx++; renderPattern(); }
-}, 1600);
+setInterval(() => { if (S && patternOf(S.pattern).frames.length > 1) { frameIdx++; renderPattern(); } }, 1600);
 
-/* ---------- Controls ---------- */
-const setSpeed = v => { S.speed = Math.max(2, Math.min(30, v)); save(); render(); };
-$('playBtn').onclick = () => setRunning(!running);
-$('nextBtn').onclick = callNext;
-$('speed').oninput = e => setSpeed(+e.target.value);
-$('slower').onclick = () => setSpeed(S.speed + 1);
-$('faster').onclick = () => setSpeed(S.speed - 1);
-$('voiceBtn').onclick = () => { S.voice = !S.voice; save(); render(); if (S.voice) speak(S.order[S.n - 1] || 0); };
 $('fsBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
-$('newBtn').onclick = () => { if (confirm('Start a new game? All called numbers will be cleared.')) { S.order = newOrder(); S.n = 0; save(); running = false; elapsed = 0; render(); } };
-$('patBtn').onclick = () => $('dlg').showModal();
-$('dlgClose').onclick = () => $('dlg').close();
-$('pickGrid').innerHTML = PATTERNS.map(p => `<button class="pick" data-id="${p.id}" aria-pressed="false"><div class="mini thumb">${miniHTML(p.frames[0])}</div>${p.name}</button>`).join('');
-$('pickGrid').onclick = e => { const b = e.target.closest('.pick'); if (!b) return; S.pattern = b.dataset.id; frameIdx = 0; save(); renderPattern(); };
-
-document.addEventListener('keydown', e => {
-  if ($('dlg').open || e.target.matches('input,select')) return;
-  const k = e.key.toLowerCase();
-  if (k === ' ') { e.preventDefault(); setRunning(!running); }
-  else if (k === 'n') callNext();
-  else if (k === 'arrowleft') setSpeed(S.speed + 1);
-  else if (k === 'arrowright') setSpeed(S.speed - 1);
-  else if (k === 'g') $('dlg').showModal();
-  else if (k === 'v') $('voiceBtn').click();
-  else if (k === 'f') $('fsBtn').click();
-});
-
-/* Auto-hide the control bar while a game is running so the screen stays clean; move the mouse to bring it back. */
-let idleT;
-function wake() { $('controls').classList.remove('hide'); document.body.classList.remove('idle'); clearTimeout(idleT);
-  idleT = setTimeout(() => { if (running && !$('dlg').open) { $('controls').classList.add('hide'); document.body.classList.add('idle'); } }, 5000); }
+document.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'f') $('fsBtn').click(); });
+$('where').textContent = location.host + '/control';
+let idleT; const wake = () => { $('badges').classList.remove('hide'); document.body.classList.remove('idle'); clearTimeout(idleT);
+  idleT = setTimeout(() => { $('badges').classList.add('hide'); document.body.classList.add('idle'); }, 6000); };
 ['mousemove', 'keydown', 'click', 'touchstart'].forEach(ev => document.addEventListener(ev, wake));
 
-buildBoard(); renderPattern(); render(false); wake();
+buildBoard(); wake();
+connect(onState, ok => $('offline').hidden = ok);
 </script>
 </body>
 </html>
