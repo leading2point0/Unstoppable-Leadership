@@ -63,6 +63,12 @@
   .err { color:#ff8a8a; min-height:1.4em; }
   .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#7a1f2b; padding:10px 16px; border-radius:12px; font-weight:700; z-index:20; }
   @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+  .cele { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px; }
+  .cele .btn { padding: 22px 6px; font-size: 20px; font-weight: 900; background: linear-gradient(135deg,#ff6b6b,#ffb347); color:#2b0b00; }
+  .cele .btn:first-child { grid-column: 1 / -1; font-size: 30px; padding: 26px; background: linear-gradient(135deg,#ffd23f,#ff8a4c,#ff4d6d); }
+  .field { width:100%; padding:14px; font-size:17px; border-radius:12px; border:2px solid var(--panel2); background:var(--panel); color:var(--text); margin-bottom:10px; }
+  .sfx { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; } .sfx .btn { padding:12px 2px; font-size:13px; display:flex; flex-direction:column; gap:4px; align-items:center; } .sfx .btn span { font-size:26px; }
+  .say { display:flex; flex-direction:column; gap:8px; } .say .btn { text-align:left; padding:13px 14px; font-weight:600; }
 </style>
 </head>
 <body>
@@ -90,7 +96,20 @@
 <button class="toggle" id="voiceOn" aria-pressed="false"><span>Speak each call out loud</span><span class="sw"></span></button>
 <div class="voices" id="voices" style="margin-top:10px"></div>
 <div class="row"><button class="btn" id="test">🔊 Test voice on the screen</button></div>
-<div class="note">The voice plays on the display screen. The first time, click once on the display page to allow sound.</div>
+<div class="note">Voices, sounds and celebrations play on the display screen. The first time, click once on the display page to allow sound.</div>
+
+<h2>🎉 Someone has BINGO</h2>
+<input class="field" id="winnerName" maxlength="40" placeholder="Winner's name (optional, shown on the TV)" autocomplete="off">
+<div class="cele"><button class="btn" data-fx="bingo">🎉 BINGO!</button><button class="btn" data-fx="house">🏠 HOUSE!</button><button class="btn" data-fx="winner">🏆 WINNER!</button></div>
+<div class="note">Plays confetti, a fanfare and applause on the TV, and pauses the calling so the card can be checked. Press Resume to continue.</div>
+<div class="row"><button class="btn" data-fx="clear">Clear celebration from the TV</button></div>
+
+<h2>Sound effects</h2>
+<div class="sfx" id="sfx"></div>
+
+<h2>Say it on the TV</h2>
+<div class="say" id="say"></div>
+<button class="toggle" id="nick" aria-pressed="false" style="margin-top:12px"><span>Add the traditional nickname<br><small style="font-weight:400;color:var(--muted)">e.g. “B 22 — Two little ducks”</small></span><span class="sw"></span></button>
 
 <h2>Game being played</h2>
 <div class="pats" id="pats"></div>
@@ -135,6 +154,14 @@ $('gateForm').onsubmit = async e => {
 $('pats').innerHTML = PATTERNS.map(p => `<button class="pat" data-id="${p.id}" aria-pressed="false"><div class="mini">${miniHTML(p.frames[0])}</div>${p.name}</button>`).join('');
 $('voices').innerHTML = VOICES.map(v => `<button class="btn" data-v="${v.id}">${v.id[0] === 'f' ? '👩' : '👨'} ${v.label}</button>`).join('');
 
+$('sfx').innerHTML = SOUNDS.map(x => `<button class="btn" data-fx="${x.id}"><span>${x.e}</span>${x.label}</button>`).join('');
+$('say').innerHTML = SAYINGS.map(t => `<button class="btn" data-say="${t.replace(/"/g, '&quot;')}">💬 ${t}</button>`).join('');
+document.body.addEventListener('click', e => {
+  const f = e.target.closest('[data-fx]'), y = e.target.closest('[data-say]');
+  if (f) cmd('fx', { kind: f.dataset.fx, name: $('winnerName').value });
+  if (y) cmd('fx', { kind: 'say', text: y.dataset.say });
+});
+$('nick').onclick = () => cmd('nick', !S.nick);
 $('play').onclick = () => cmd(S.running ? 'pause' : 'play');
 $('next').onclick = () => cmd('next');
 $('slower').onclick = () => cmd('speed', S.speed + 1);
@@ -156,7 +183,7 @@ function render() {
   $('play').textContent = done ? '✔ GAME OVER' : S.running ? '⏸ PAUSE' : c.length ? '▶ RESUME' : '▶ START GAME';
   $('play').className = 'big' + (S.running ? ' pause' : ''); $('play').disabled = $('next').disabled = done;
   $('speed').value = S.speed; $('speedOut').textContent = S.speed + ' s';
-  $('voiceOn').setAttribute('aria-pressed', S.voiceOn);
+  $('voiceOn').setAttribute('aria-pressed', S.voiceOn); $('nick').setAttribute('aria-pressed', !!S.nick);
   document.querySelectorAll('[data-v]').forEach(x => x.classList.toggle('sel', x.dataset.v === S.voiceSlot));
   document.querySelectorAll('.pat').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === S.pattern));
   $('recent').innerHTML = c.slice(-8).reverse().map(n => `<span class="pill ${letterOf(n)}">${letterOf(n)} ${n}</span>`).join('') || '<span class="note">None yet</span>';

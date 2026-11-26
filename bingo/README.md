@@ -18,6 +18,11 @@ The TV (`/`) is display-only. The server runs the game and timer, so phone and T
 
 Set **`BINGO_PIN`** (service variable) so only people with the PIN can use `/control`.
 
+## Celebrations, sound effects and sayings
+From the phone: BINGO! / HOUSE! / WINNER! (full-screen confetti + fanfare + applause + optional winner name, pauses the game), 8 sound effects
+(synthesized in the browser, no audio files), 12 spoken/captioned sayings, and a switch that adds the traditional nickname to each call
+(e.g. "B 22, Two little ducks"). Edit the lists in `public/shared.js` (`NICK`, `SAYINGS`, `SOUNDS`).
+
 ## Voices
 The announcer speaks on the display device using its built-in browser voices: Female 1/2 and Male 1/2 map to the first two female and male
 English voices installed there (Microsoft Edge on Windows has the best: Jenny, Aria, Guy, Davis). Click once on the display page to allow sound.

@@ -21,9 +21,12 @@ const shuffle = () => { // Fisher-Yates driven by crypto randomness
   return a;
 };
 const G = { order: shuffle(), n: 0, pattern: 'standard', speed: 8, running: false, elapsed: 0,
-            voiceOn: false, voiceSlot: 'f1', testSeq: 0 };
+            voiceOn: false, voiceSlot: 'f1', testSeq: 0, nick: false, fx: { seq: 0, kind: '', text: '', name: '' } };
+const CELEBRATE = ['bingo', 'house', 'winner'];
+const SOUNDS = ['fanfare', 'drumroll', 'applause', 'airhorn', 'tada', 'ding', 'quack', 'sad'];
+const clean = (t, max) => String(t || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
 const view = () => ({ called: G.order.slice(0, G.n), pattern: G.pattern, speed: G.speed, running: G.running,
-  elapsed: G.elapsed, voiceOn: G.voiceOn, voiceSlot: G.voiceSlot, testSeq: G.testSeq, pinRequired: !!PIN, serverTime: Date.now() });
+  elapsed: G.elapsed, voiceOn: G.voiceOn, voiceSlot: G.voiceSlot, testSeq: G.testSeq, nick: G.nick, fx: G.fx, pinRequired: !!PIN, serverTime: Date.now() });
 
 const clients = new Set();
 const broadcast = () => { const msg = `data: ${JSON.stringify(view())}\n\n`; for (const c of clients) c.write(msg); };
@@ -56,7 +59,15 @@ function apply(cmd, v) {
     case 'voiceOn': G.voiceOn = !!v; break;
     case 'voiceSlot': if (SLOTS.includes(v)) G.voiceSlot = v; break;
     case 'test': G.testSeq++; break;
-    case 'new': Object.assign(G, { order: shuffle(), n: 0, running: false, elapsed: 0 }); break;
+    case 'nick': G.nick = !!v; break;
+    case 'fx': { // celebration / sound effect / spoken saying, played on the TV
+      const kind = String(v && v.kind), text = clean(v && v.text, 90), name = clean(v && v.name, 40);
+      if (![...CELEBRATE, ...SOUNDS, 'say', 'clear'].includes(kind)) return false;
+      if (CELEBRATE.includes(kind)) G.running = false; // pause calling while the card is checked
+      G.fx = { seq: G.fx.seq + 1, kind, text: kind === 'say' ? text : '', name: CELEBRATE.includes(kind) ? name : '' };
+      break;
+    }
+    case 'new': Object.assign(G, { order: shuffle(), n: 0, running: false, elapsed: 0 }); G.fx = { seq: G.fx.seq + 1, kind: 'clear', text: '', name: '' }; break;
     default: return false;
   }
   broadcast(); return true;

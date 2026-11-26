@@ -121,6 +121,18 @@
   .offline { position: fixed; top: 1vh; left: 50%; transform: translateX(-50%); background: #7a1f2b; padding: .5vh 1.5vw; border-radius: 999px; font-weight: 700; z-index: 9; }
   .progress { position: fixed; left: 0; bottom: 0; }
   body { grid-template-rows: auto 1fr auto auto; }
+  .ball { height: min(34vh, 28vw) !important; max-height: none !important; }
+  .nick { flex: none; margin-top: 1vh; min-height: 1.3em; font-size: clamp(18px, 2.4vw, 46px); font-weight: 700; color: var(--accent); text-align: center; }
+  #celebrate { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; text-align: center; background: radial-gradient(circle, rgba(11,23,48,.55), rgba(11,23,48,.9)); }
+  #celebrate canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #celebrate .big { position: relative; font-size: clamp(80px, 22vw, 420px); font-weight: 900; letter-spacing: .04em; line-height: 1;
+     background: linear-gradient(90deg, #ffd23f, #ff6b6b, #7c5cff, #2fb868, #2f7df6, #ffd23f); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+     animation: bump .6s cubic-bezier(.2,1.6,.4,1), slide 3s linear infinite; filter: drop-shadow(0 .6vh 2vh rgba(0,0,0,.6)); }
+  #celebrate .who { position: relative; font-size: clamp(28px, 5vw, 96px); font-weight: 800; margin-top: 2vh; color: #fff; }
+  @keyframes bump { from { transform: scale(.2) rotate(-8deg); opacity: 0; } }
+  @keyframes slide { to { background-position: 300% 0; } }
+  #caption { position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%); z-index: 40; max-width: 86vw; background: var(--accent); color: #231a00; padding: 1.6vh 3vw;
+     border-radius: 24px; font-size: clamp(24px, 3.6vw, 72px); font-weight: 800; text-align: center; box-shadow: 0 1vh 4vh rgba(0,0,0,.5); animation: bump .4s cubic-bezier(.2,1.6,.4,1); }
 </style>
 </head>
 <body>
@@ -133,6 +145,7 @@
   <section class="card" aria-label="Current call">
     <h2>Now calling</h2>
     <div id="ball" class="ball empty" role="status" aria-live="assertive"><div><div class="l"></div><div class="n">Ready</div></div></div>
+    <div class="nick" id="nick"></div>
   </section>
   <section class="card" aria-label="Previous calls">
     <h2>Previous calls</h2>
@@ -148,6 +161,8 @@
 
 <section class="board" id="board" aria-label="Called numbers board"></section>
 
+<div id="celebrate" hidden aria-live="assertive"><canvas id="confetti"></canvas><div><div class="big" id="celText">BINGO!</div><div class="who" id="celWho"></div></div></div>
+<div id="caption" hidden aria-live="polite"></div>
 <div class="progress" id="progress"></div>
 <div class="badges" id="badges">
   <span id="paused" class="badge" hidden>⏸ PAUSED</span>
@@ -183,6 +198,7 @@ function render(animate) {
   const prev = called.slice(-5, -1).reverse();
   $('recent').innerHTML = prev.length ? prev.map((n, i) => `<div class="chip ${letterOf(n)}"><i>${letterOf(n)}</i>${n}<small>${i + 1} ago</small></div>`).join('') : '<div class="pattern-note">Numbers called will appear here.</div>';
   $('countCalled').textContent = called.length; $('countLeft').textContent = 75 - called.length;
+  $('nick').textContent = S.nick && last && NICK[last] ? '“' + NICK[last] + '”' : '';
   $('paused').hidden = S.running || called.length === 0 || called.length >= 75;
   renderPattern(); renderSound();
 }
@@ -211,15 +227,80 @@ function say(text, slot) {
 const callText = n => `${letterOf(n)}. ${n}.`;
 function renderSound() {
   const btn = $('soundBtn');
-  if (!S.voiceOn || !('speechSynthesis' in window)) { btn.hidden = true; return; }
+  if (voiceReady && !S.voiceOn) { btn.hidden = true; return; }
   btn.hidden = false;
   const v = voiceReady ? pickVoice(S.voiceSlot) : null;
-  btn.textContent = voiceReady ? `🔊 ${VOICES.find(x => x.id === S.voiceSlot).label}${v ? ' · ' + v.name.replace(/^Microsoft |^Google /, '') : ''}` : '🔈 Click here once to enable the announcer';
+  btn.textContent = voiceReady ? `🔊 ${VOICES.find(x => x.id === S.voiceSlot).label}${v ? ' · ' + v.name.replace(/^Microsoft |^Google /, '') : ''}` : '🔈 Click here once to enable sound';
   btn.classList.toggle('alert', !voiceReady);
 }
-$('soundBtn').onclick = () => { voiceReady = true; say('Voice enabled', S.voiceSlot); renderSound(); };
-document.addEventListener('click', () => { if (!voiceReady) { voiceReady = true; renderSound(); } }, { once: true });
+$('soundBtn').onclick = () => { voiceReady = true; ac().resume(); SFX.ding(); renderSound(); };
+document.addEventListener('click', () => { if (!voiceReady) { voiceReady = true; try { ac().resume(); } catch (e) {} renderSound(); } }, { once: true });
 speechSynthesis.onvoiceschanged = () => S && renderSound();
+
+
+/* ---------- Sound effects (synthesized with Web Audio, so there are no audio files to host) ---------- */
+let AC = null, NB = null;
+const ac = () => AC || (AC = new (window.AudioContext || window.webkitAudioContext)());
+function tone(f, t0, d, type = 'sine', g = .25, f2) {
+  const c = ac(), t = c.currentTime + t0, o = c.createOscillator(), v = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(g, t + .02); v.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(v).connect(c.destination); o.start(t); o.stop(t + d + .05);
+}
+function noise(t0, d, g = .15, freq = 1500, q = .8) {
+  const c = ac(); if (!NB) { NB = c.createBuffer(1, c.sampleRate, c.sampleRate); const a = NB.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
+  const t = c.currentTime + t0, src = c.createBufferSource(), f = c.createBiquadFilter(), v = c.createGain();
+  src.buffer = NB; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+  v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(.0001, t + d);
+  src.connect(f).connect(v).connect(c.destination); src.start(t, Math.random()); src.stop(t + d + .02);
+}
+const SFX = {
+  fanfare: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .14, .26, 'square', .16)); [1047, 784, 659].forEach(f => tone(f, .6, .9, 'square', .1)); },
+  tada: () => { tone(523, 0, .16, 'triangle', .3); [784, 1047, 1319].forEach(f => tone(f, .16, 1, 'triangle', .2)); },
+  drumroll: () => { for (let i = 0; i < 44; i++) noise(i * .05, .07, .1 + i * .004, 250, .9); noise(2.2, .5, .35, 120, .5); },
+  airhorn: () => { [0, .5].forEach(t => [392, 494, 587].forEach(f => { tone(f, t, .42, 'sawtooth', .1); tone(f * 1.005, t, .42, 'square', .05); })); },
+  applause: () => { for (let i = 0; i < 160; i++) noise(Math.random() * 3.4, .05 + Math.random() * .06, .12, 1500 + Math.random() * 4000, .5); },
+  ding: () => { tone(1319, 0, 1.4, 'sine', .35); tone(2637, 0, .9, 'sine', .1); },
+  quack: () => { [0, .26].forEach(t => { tone(520, t, .16, 'sawtooth', .22, 330); tone(1040, t, .16, 'square', .05, 660); }); },
+  sad: () => { [392, 370, 349].forEach((f, i) => tone(f, i * .5, .5, 'sawtooth', .16, f * .97)); tone(330, 1.5, 1.2, 'sawtooth', .16, 247); },
+};
+
+/* ---------- Celebration overlay with confetti ---------- */
+let celT = null, raf = 0;
+function confetti(on) {
+  const cv = $('confetti'), cx = cv.getContext('2d'); cancelAnimationFrame(raf);
+  if (!on || matchMedia('(prefers-reduced-motion: reduce)').matches) { cx.clearRect(0, 0, cv.width, cv.height); return; }
+  cv.width = innerWidth; cv.height = innerHeight;
+  const cols = ['#ffd23f', '#ff6b6b', '#7c5cff', '#2fb868', '#2f7df6', '#f59e0b', '#ffffff'];
+  const P = Array.from({ length: 220 }, () => ({ x: Math.random() * cv.width, y: -Math.random() * cv.height, w: 10 + Math.random() * 14, h: 6 + Math.random() * 10,
+    vy: 3 + Math.random() * 5, vx: -2 + Math.random() * 4, r: Math.random() * 6, vr: -.2 + Math.random() * .4, c: cols[Math.floor(Math.random() * cols.length)] }));
+  (function frame() {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    P.forEach(p => { p.x += p.vx; p.y += p.vy; p.r += p.vr; if (p.y > cv.height + 20) { p.y = -20; p.x = Math.random() * cv.width; }
+      cx.save(); cx.translate(p.x, p.y); cx.rotate(p.r); cx.fillStyle = p.c; cx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); cx.restore(); });
+    raf = requestAnimationFrame(frame);
+  })();
+}
+function celebrate(kind, name) {
+  $('celText').textContent = { bingo: 'BINGO!', house: 'HOUSE!', winner: 'WINNER!' }[kind];
+  $('celWho').textContent = name || ''; $('celebrate').hidden = false; confetti(true);
+  clearTimeout(celT); celT = setTimeout(clearCelebration, 12000);
+}
+function clearCelebration() { $('celebrate').hidden = true; confetti(false); clearTimeout(celT); }
+let capT; function caption(t) { const c = $('caption'); c.textContent = t; c.hidden = false; clearTimeout(capT); capT = setTimeout(() => c.hidden = true, 5000); }
+
+let lastFx = null;
+function onFx(fx) {
+  if (lastFx === null) { lastFx = fx.seq; return; }       // ignore whatever was played before this page loaded
+  if (fx.seq === lastFx) return; lastFx = fx.seq;
+  if (fx.kind === 'clear') return clearCelebration();
+  if (!voiceReady && fx.kind !== 'say') { /* audio still locked: visuals still play */ }
+  if (['bingo', 'house', 'winner'].includes(fx.kind)) {
+    celebrate(fx.kind, fx.name);
+    if (voiceReady) { SFX.fanfare(); SFX.applause(); if (S.voiceOn) setTimeout(() => say(fx.kind === 'house' ? 'House! We have a winner!' : 'Bingo! We have a winner!', S.voiceSlot), 900); }
+  } else if (fx.kind === 'say') { caption(fx.text); if (voiceReady) say(fx.text, S.voiceSlot); }
+  else if (SFX[fx.kind] && voiceReady) SFX[fx.kind]();
+}
 
 function onState(next) {
   const first = S === null, prevCalled = S ? S.called.length : 0;
@@ -227,7 +308,8 @@ function onState(next) {
   const grew = !first && next.called.length > prevCalled;
   if (lastN === null) lastN = next.called.length;
   render(grew);
-  if (grew && S.voiceOn && voiceReady) say(callText(next.called[next.called.length - 1]), S.voiceSlot);
+  if (grew && S.voiceOn && voiceReady) say(callText(next.called[next.called.length - 1]) + (S.nick && NICK[next.called[next.called.length - 1]] ? ' ' + NICK[next.called[next.called.length - 1]] + '.' : ''), S.voiceSlot);
+  onFx(next.fx);
   if (lastTest !== null && next.testSeq !== lastTest && voiceReady) say('Voice test. B. 12. O. 68.', S.voiceSlot);
   lastTest = next.testSeq;
 }

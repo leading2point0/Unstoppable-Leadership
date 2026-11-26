@@ -35,3 +35,18 @@ function connect(onState, onStatus) {
   es.onerror = () => onStatus && onStatus(false);
   return es;
 }
+
+/* Traditional bingo call-out nicknames (family-friendly picks from the classic UK list; a few numbers have none). */
+const NICK = {1:"Kelly's eye",2:'One little duck',3:'Cup of tea',4:'Knock at the door',5:'Man alive',6:'Half a dozen',7:'Lucky seven',8:'Garden gate',9:"Doctor's orders",
+10:'Downing Street',11:'Legs eleven',12:'One dozen',13:'Unlucky for some',14:"Valentine's Day",15:'Young and keen',16:'Sweet sixteen',17:'Dancing queen',18:'Coming of age',
+19:'Goodbye teens',20:'One score',21:'Key of the door',22:'Two little ducks',23:'Thee and me',24:'Two dozen',25:'Duck and dive',26:'Pick and mix',27:'Gateway to heaven',
+28:'In a state',29:'Rise and shine',30:'Burlington Bertie',31:'Get up and run',32:'Buckle my shoe',33:'All the threes',34:'Ask for more',35:'Jump and jive',36:'Three dozen',
+37:'More than eleven',38:'Christmas cake',39:'Steps',40:'Life begins at forty',41:'Time for fun',42:'Winnie the Pooh',44:'Droopy drawers',45:'Halfway there',46:'Up to tricks',
+47:'Four and seven',48:'Four dozen',49:'Nifty fifty minus one',50:'Half a century',51:'Tweak of the thumb',52:'Weeks in a year',53:'Stuck in the tree',54:'Clean the floor',
+55:'Snakes alive',56:'Was she worth it',57:'Heinz varieties',58:'Make them wait',59:'Brighton line',60:'Five dozen',61:"Baker's bun",62:'Tickety-boo',63:'Tickle me',
+64:'Red raw',65:'Old age pension',66:'Clickety click',67:'Made in heaven',68:'Saving grace',70:'Three score and ten',71:'Bang on the drum',72:'Six dozen',73:'Queen bee',
+74:'Candy store',75:'Strive and strive'};
+const SOUNDS = [{id:'fanfare',label:'Fanfare',e:'🎺'},{id:'drumroll',label:'Drum roll',e:'🥁'},{id:'applause',label:'Applause',e:'👏'},{id:'airhorn',label:'Air horn',e:'📣'},
+  {id:'tada',label:'Ta-da!',e:'✨'},{id:'ding',label:'Ding!',e:'🔔'},{id:'quack',label:'Quack (22)',e:'🦆'},{id:'sad',label:'So close…',e:'😢'}];
+const SAYINGS = ['Eyes down, look in!','Good luck, everyone!','Bingo! We have a winner!','Check that card, please.','Hold your cards while we verify.','Valid bingo. Congratulations!',
+  'Not a valid bingo. Play on!','Anyone close? Shout when you need one!','Next game coming up.','Take a quick break. We will be right back.','Last chance for this game!','Unlucky for some!'];
