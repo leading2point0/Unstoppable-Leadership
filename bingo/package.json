@@ -1,0 +1,8 @@
+{
+  "name": "bingo-caller",
+  "version": "1.0.0",
+  "description": "Big-screen bingo caller (75-ball) with random calls, adjustable speed and game patterns.",
+  "private": true,
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,9 @@
+# Railway config for the bingo caller.
+# In Railway: create a service from this repo and set Root Directory to /bingo.
+[build]
+builder = "RAILPACK"
+
+[deploy]
+startCommand = "node server.js"
+healthcheckPath = "/healthz"
+restartPolicyType = "ON_FAILURE"
