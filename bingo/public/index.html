@@ -133,12 +133,31 @@
   @keyframes slide { to { background-position: 300% 0; } }
   #caption { position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%); z-index: 40; max-width: 86vw; background: var(--accent); color: #231a00; padding: 1.6vh 3vw;
      border-radius: 24px; font-size: clamp(24px, 3.6vw, 72px); font-weight: 800; text-align: center; box-shadow: 0 1vh 4vh rgba(0,0,0,.5); animation: bump .4s cubic-bezier(.2,1.6,.4,1); }
+  header { align-items: center; }
+  .stat-wrap { display: flex; align-items: center; gap: 1.6vw; }
+  .join { display: flex; align-items: center; gap: .9vw; background: var(--panel); border-radius: 14px; padding: .8vh .9vw; }
+  .join b { display: block; font-size: clamp(14px, 1.5vw, 28px); color: var(--accent); } .join small { color: var(--muted); font-size: clamp(10px, .9vw, 17px); }
+  #qr { background: #fff; border-radius: 8px; padding: .5vh; line-height: 0; } #qr svg { width: 9.5vh; height: 9.5vh; }
+  .players { display: flex; gap: .8vw; align-items: center; overflow: hidden; white-space: nowrap; background: var(--panel); border-radius: 14px; padding: .7vh 1vw; }
+  .players .lbl { color: var(--muted); font-size: clamp(11px, 1vw, 19px); text-transform: uppercase; letter-spacing: .1em; margin-right: .4vw; flex: none; }
+  .pl { display: flex; align-items: center; gap: .5vw; background: var(--panel2); border-radius: 999px; padding: .4vh 1vw .4vh .4vh; font-weight: 700; font-size: clamp(13px, 1.5vw, 28px); flex: none; }
+  .pl .av { width: 4.4vh; height: 4.4vh; border-radius: 50%; background: var(--off); display: grid; place-items: center; overflow: hidden; font-size: 2.2vh; }
+  .pl .av img { width: 100%; height: 100%; object-fit: cover; }
+  .pl.win { background: var(--accent); color: #231a00; }
+  #celPhoto { position: relative; width: clamp(120px, 22vh, 260px); aspect-ratio: 1; border-radius: 50%; object-fit: cover; border: .8vh solid #ffd23f; margin: 0 auto 2vh; box-shadow: 0 0 6vh rgba(255,210,63,.6); animation: bump .6s cubic-bezier(.2,1.6,.4,1); }
+  .ball { height: min(22vh, 24vw) !important; margin-top: .6vh; }
+  .chip { font-size: clamp(16px, 2.3vw, 46px); padding: .4vh 1.2vw; }
+  .nick { font-size: clamp(16px, 2.1vw, 40px); margin-top: .6vh; }
+  body { grid-template-rows: auto 1fr auto auto auto; }
 </style>
 </head>
 <body>
 <header>
   <h1>BINGO <span>NIGHT</span></h1>
-  <div class="stat" aria-live="polite">Called <b id="countCalled">0</b> of 75 &nbsp;·&nbsp; Remaining <b id="countLeft">75</b></div>
+  <div class="stat-wrap">
+    <div class="stat" aria-live="polite">Called <b id="countCalled">0</b> of 75 &nbsp;·&nbsp; Remaining <b id="countLeft">75</b></div>
+    <div class="join" id="joinBox" hidden><div><b>Scan to play!</b><small id="joinUrl"></small></div><div id="qr" aria-label="QR code to join the game"></div></div>
+  </div>
 </header>
 
 <main class="top">
@@ -161,9 +180,10 @@
 
 <section class="board" id="board" aria-label="Called numbers board"></section>
 
-<div id="celebrate" hidden aria-live="assertive"><canvas id="confetti"></canvas><div><div class="big" id="celText">BINGO!</div><div class="who" id="celWho"></div></div></div>
+<div id="celebrate" hidden aria-live="assertive"><canvas id="confetti"></canvas><div><img id="celPhoto" alt="" hidden><div class="big" id="celText">BINGO!</div><div class="who" id="celWho"></div></div></div>
 <div id="caption" hidden aria-live="polite"></div>
 <div class="progress" id="progress"></div>
+<section class="players" id="players" hidden aria-label="Players"></section>
 <div class="badges" id="badges">
   <span id="paused" class="badge" hidden>⏸ PAUSED</span>
   <button class="badge ghost" id="soundBtn" hidden></button>
@@ -172,6 +192,7 @@
 </div>
 <div id="offline" class="offline" hidden>Reconnecting…</div>
 
+<script src="/vendor/qrcode.js"></script>
 <script src="/shared.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -180,6 +201,17 @@ let S = null, frameIdx = 0, lastN = null, voiceReady = false, lastTest = null;
 function buildBoard() {
   $('board').innerHTML = [...LETTERS].map((L, r) =>
     `<div class="row" data-l="${L}"><div class="hd">${L}</div>${Array.from({ length: 15 }, (_, i) => `<div class="cell" id="c${r * 15 + i + 1}">${r * 15 + i + 1}</div>`).join('')}</div>`).join('');
+}
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let qrUrl = '';
+function renderJoin() {
+  const url = location.origin + '/play';
+  $('joinBox').hidden = !S.joinOpen;
+  if (url !== qrUrl) { qrUrl = url; const q = qrcode(0, 'M'); q.addData(url); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('joinUrl').textContent = url.replace(/^https?:\/\//, ''); }
+  const P = S.players, el = $('players'), winners = new Set(S.claims.map(c => c.pid));
+  el.hidden = !P.length;
+  const show = P.slice(0, 14);
+  el.innerHTML = `<span class="lbl">Players (${P.length})</span>` + show.map(p => `<span class="pl${winners.has(p.id) ? ' win' : ''}"><span class="av">${p.photo ? `<img src="/api/photo/${p.id}?v=${p.photo}" alt="">` : esc(p.name[0].toUpperCase())}</span>${esc(p.name)}</span>`).join('') + (P.length > 14 ? `<span class="lbl">+${P.length - 14} more</span>` : '');
 }
 function renderPattern() {
   const p = patternOf(S.pattern);
@@ -200,7 +232,7 @@ function render(animate) {
   $('countCalled').textContent = called.length; $('countLeft').textContent = 75 - called.length;
   $('nick').textContent = S.nick && last && NICK[last] ? '“' + NICK[last] + '”' : '';
   $('paused').hidden = S.running || called.length === 0 || called.length >= 75;
-  renderPattern(); renderSound();
+  renderPattern(); renderSound(); renderJoin();
 }
 
 /* ---------- Announcer voices ----------
@@ -281,7 +313,8 @@ function confetti(on) {
     raf = requestAnimationFrame(frame);
   })();
 }
-function celebrate(kind, name) {
+function celebrate(kind, name, pid) {
+  const pl = S.players.find(x => x.id === pid), ph = $('celPhoto'); ph.hidden = !(pl && pl.photo); if (pl && pl.photo) ph.src = `/api/photo/${pl.id}?v=${pl.photo}`;
   $('celText').textContent = { bingo: 'BINGO!', house: 'HOUSE!', winner: 'WINNER!' }[kind];
   $('celWho').textContent = name || ''; $('celebrate').hidden = false; confetti(true);
   clearTimeout(celT); celT = setTimeout(clearCelebration, 12000);
@@ -296,7 +329,7 @@ function onFx(fx) {
   if (fx.kind === 'clear') return clearCelebration();
   if (!voiceReady && fx.kind !== 'say') { /* audio still locked: visuals still play */ }
   if (['bingo', 'house', 'winner'].includes(fx.kind)) {
-    celebrate(fx.kind, fx.name);
+    celebrate(fx.kind, fx.name, fx.pid);
     if (voiceReady) { SFX.fanfare(); SFX.applause(); if (S.voiceOn) setTimeout(() => say(fx.kind === 'house' ? 'House! We have a winner!' : 'Bingo! We have a winner!', S.voiceSlot), 900); }
   } else if (fx.kind === 'say') { caption(fx.text); if (voiceReady) say(fx.text, S.voiceSlot); }
   else if (SFX[fx.kind] && voiceReady) SFX[fx.kind]();

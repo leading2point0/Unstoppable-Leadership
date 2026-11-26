@@ -69,6 +69,13 @@
   .field { width:100%; padding:14px; font-size:17px; border-radius:12px; border:2px solid var(--panel2); background:var(--panel); color:var(--text); margin-bottom:10px; }
   .sfx { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; } .sfx .btn { padding:12px 2px; font-size:13px; display:flex; flex-direction:column; gap:4px; align-items:center; } .sfx .btn span { font-size:26px; }
   .say { display:flex; flex-direction:column; gap:8px; } .say .btn { text-align:left; padding:13px 14px; font-weight:600; }
+  .claim { background: linear-gradient(135deg,#ffd23f,#ff8a4c); color:#2b0b00; border-radius:16px; padding:14px; margin-top:14px; }
+  .claim b { font-size:19px; } .claim .row .btn { color:#fff; } .claim .row .btn:first-child { background:#1d5b36; }
+  .pl { display:flex; align-items:center; gap:10px; background:var(--panel); border-radius:12px; padding:8px 10px; margin-bottom:8px; }
+  .pl img, .pl .av { width:44px; height:44px; border-radius:50%; object-fit:cover; background:var(--panel2); display:grid; place-items:center; flex:none; font-weight:800; }
+  .pl .who { flex:1; min-width:0; } .pl .who b { display:block; } .pl .who small { color:var(--muted); word-break:break-all; }
+  .pl button { background:var(--panel2); border-radius:8px; padding:8px 10px; font-size:13px; font-weight:700; }
+  .win { background:var(--panel); border-radius:12px; padding:10px 12px; margin-bottom:6px; font-weight:600; }
 </style>
 </head>
 <body>
@@ -79,6 +86,7 @@
   <div class="info"><b id="count">0 of 75</b><div id="status">Not started</div><div class="bar"><i id="bar"></i></div></div>
 </div>
 
+<div id="claims"></div>
 <button class="big" id="play">▶ START GAME</button>
 <div class="row"><button class="btn" id="next">Call next ⏭</button></div>
 
@@ -117,6 +125,14 @@
 <h2>Recent calls</h2>
 <div class="recent" id="recent"></div>
 
+<h2>Players <span id="plCount"></span></h2>
+<button class="toggle" id="joinOpen" aria-pressed="true"><span>Let new players join<br><small style="font-weight:400;color:var(--muted)">Players scan the QR code on the TV</small></span><span class="sw"></span></button>
+<div id="players" style="margin-top:10px"></div>
+<div class="note" id="plNote">Emails are private: only shown here, never on the TV.</div>
+<h2>Winners</h2>
+<div id="winners"><span class="note">None yet</span></div>
+<div class="row"><button class="btn danger" id="endEvent">End event &amp; delete all player data</button></div>
+
 <h2>Game</h2>
 <div class="row"><button class="btn danger" id="newGame">Start a new game</button></div>
 
@@ -148,7 +164,7 @@ function toast(t) { const d = document.createElement('div'); d.className = 'toas
 function showGate(msg) { $('gate').hidden = false; $('gateErr').textContent = msg || ''; $('pin').value = ''; $('pin').focus(); }
 $('gateForm').onsubmit = async e => {
   e.preventDefault(); pin = $('pin').value.trim();
-  if (await cmd('auth')) { try { localStorage.setItem('bingo-pin', pin); } catch (e) {} $('gate').hidden = true; }
+  if (await cmd('auth')) { try { localStorage.setItem('bingo-pin', pin); } catch (e) {} $('gate').hidden = true; hostKey = ''; loadHost(); }
 };
 
 $('pats').innerHTML = PATTERNS.map(p => `<button class="pat" data-id="${p.id}" aria-pressed="false"><div class="mini">${miniHTML(p.frames[0])}</div>${p.name}</button>`).join('');
@@ -162,6 +178,27 @@ document.body.addEventListener('click', e => {
   if (y) cmd('fx', { kind: 'say', text: y.dataset.say });
 });
 $('nick').onclick = () => cmd('nick', !S.nick);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+$('joinOpen').onclick = () => cmd('joinOpen', !S.joinOpen);
+$('endEvent').onclick = () => { if (confirm('Delete ALL players, photos, emails and the winners list? This cannot be undone.')) cmd('clearPlayers'); };
+$('claims').onclick = e => { const b = e.target.closest('[data-act]'); if (b) cmd(b.dataset.act, b.dataset.pid); };
+$('players').onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.dataset.act === 'kick' && !confirm('Remove this player?')) return; cmd(b.dataset.act, b.dataset.pid).then(loadHost); };
+let hostList = [], hostKey = '';
+async function loadHost() {
+  try {
+    const r = await fetch('/api/host', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+    const j = await r.json(); if (r.status === 403) { $('plNote').textContent = j.error; hostList = null; return renderPlayers(); }
+    if (r.ok) { hostList = j.players; renderPlayers(); }
+  } catch (e) {}
+}
+function renderPlayers() {
+  const list = hostList || (S ? S.players.map(p => ({ ...p, email: '' })) : []);
+  $('plCount').textContent = `(${list.length})`;
+  $('players').innerHTML = list.map(p => `<div class="pl">${p.photo ? `<img src="/api/photo/${p.id}?v=${p.photo}" alt="">` : `<div class="av">${esc(p.name[0] || '?').toUpperCase()}</div>`}
+    <div class="who"><b>${esc(p.name)}</b><small>${esc(p.email || '')}</small></div>
+    ${p.photo ? `<button data-act="removePhoto" data-pid="${p.id}">Remove photo</button>` : ''}<button data-act="kick" data-pid="${p.id}">Remove</button></div>`).join('') || '<span class="note">No players yet. Show the TV so people can scan the QR code.</span>';
+}
 $('play').onclick = () => cmd(S.running ? 'pause' : 'play');
 $('next').onclick = () => cmd('next');
 $('slower').onclick = () => cmd('speed', S.speed + 1);
@@ -187,6 +224,12 @@ function render() {
   document.querySelectorAll('[data-v]').forEach(x => x.classList.toggle('sel', x.dataset.v === S.voiceSlot));
   document.querySelectorAll('.pat').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === S.pattern));
   $('recent').innerHTML = c.slice(-8).reverse().map(n => `<span class="pill ${letterOf(n)}">${letterOf(n)} ${n}</span>`).join('') || '<span class="note">None yet</span>';
+  $('joinOpen').setAttribute('aria-pressed', !!S.joinOpen);
+  $('claims').innerHTML = S.claims.map(c => `<div class="claim"><b>🎉 ${esc(c.name)} calls BINGO!</b><div style="margin-top:4px">The server checked their card against the numbers called, and it matches the pattern.</div>
+    <div class="row"><button class="btn" data-act="confirmWinner" data-pid="${c.pid}">✔ Confirm winner</button><button class="btn danger" data-act="dismissClaim" data-pid="${c.pid}">✖ Not a winner</button></div></div>`).join('');
+  $('winners').innerHTML = S.winners.length ? S.winners.map(w => `<div class="win">🏆 ${esc(w.name)} · ${esc(patternOf(w.pattern).name)} · game ${w.game}</div>`).join('') : '<span class="note">None yet</span>';
+  const key = S.players.map(p => p.id + p.photo).join();
+  if (key !== hostKey) { hostKey = key; renderPlayers(); if (pin || !S.pinRequired) loadHost(); }
   if (S.pinRequired && !pin) showGate();
 }
 setInterval(() => { if (S) $('bar').style.width = (S.running ? Math.min(100, (S.elapsed + Date.now() - S.recvAt) / (S.speed * 10)) : 0) + '%'; }, 150);

@@ -50,3 +50,18 @@ const SOUNDS = [{id:'fanfare',label:'Fanfare',e:'🎺'},{id:'drumroll',label:'Dr
   {id:'tada',label:'Ta-da!',e:'✨'},{id:'ding',label:'Ding!',e:'🔔'},{id:'quack',label:'Quack (22)',e:'🦆'},{id:'sad',label:'So close…',e:'😢'}];
 const SAYINGS = ['Eyes down, look in!','Good luck, everyone!','Bingo! We have a winner!','Check that card, please.','Hold your cards while we verify.','Valid bingo. Congratulations!',
   'Not a valid bingo. Play on!','Anyone close? Shout when you need one!','Next game coming up.','Take a quick break. We will be right back.','Last chance for this game!','Unlucky for some!'];
+
+/* ---------- Card win check (used by the server to verify claims and by the player's phone to enable the BINGO button) ----------
+   card: 25 numbers, row-major, 0 = FREE. covered: Set of numbers that were both called AND tapped by the player. */
+function winCheck(card, covered, patternId) {
+  const on = i => card[i] === 0 || covered.has(card[i]);
+  const p = patternOf(patternId);
+  if (p.id === 'standard') {
+    const lines = [];
+    for (let k = 0; k < 5; k++) { lines.push([0, 1, 2, 3, 4].map(c => k * 5 + c), [0, 1, 2, 3, 4].map(r => r * 5 + k)); }
+    lines.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
+    return lines.some(l => l.every(on));
+  }
+  return p.frames.some(f => [...f.join('')].every((ch, i) => ch !== 'X' || on(i)));   // any frame: Postage Stamp = any corner
+}
+if (typeof module !== 'undefined') module.exports = { PATTERNS, patternOf, winCheck };

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1730">
+<title>Play Bingo</title>
+<style>
+  :root { --bg:#0b1730; --panel:#13264a; --panel2:#1a3262; --text:#f4f7ff; --muted:#a9b8dc; --accent:#ffd23f; --off:#22365f;
+          --B:#2f7df6; --I:#e5484d; --N:#e8ecf5; --G:#2fb868; --O:#f59e0b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif; padding:12px 14px calc(24px + env(safe-area-inset-bottom)); max-width:520px; margin-inline:auto; }
+  [hidden] { display:none !important; }
+  button, input { font:inherit; color:inherit; }
+  button { border:0; cursor:pointer; }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  h1 { font-size:22px; margin:6px 0 4px; } p { color:var(--muted); line-height:1.45; margin:6px 0; }
+  label { display:block; font-weight:700; margin:14px 0 6px; }
+  input[type=text], input[type=email] { width:100%; padding:14px; font-size:18px; border-radius:12px; border:2px solid var(--panel2); background:var(--panel); }
+  .big { width:100%; padding:18px; font-size:20px; font-weight:800; border-radius:14px; background:var(--accent); color:#231a00; margin-top:16px; }
+  .big:disabled { opacity:.4; }
+  .ghost { background:var(--panel2); padding:14px; border-radius:12px; font-weight:700; width:100%; }
+  .err { color:#ff9a9a; min-height:1.3em; margin-top:8px; }
+  .photo { display:flex; align-items:center; gap:14px; }
+  .avatar { width:84px; height:84px; border-radius:50%; background:var(--panel2); object-fit:cover; flex:none; display:grid; place-items:center; font-size:34px; overflow:hidden; border:3px solid var(--panel2); }
+  .avatar img { width:100%; height:100%; object-fit:cover; }
+  .check { display:flex; gap:10px; align-items:flex-start; margin-top:14px; color:var(--muted); font-size:14px; }
+  .check input { width:22px; height:22px; margin-top:2px; flex:none; }
+
+  .top { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .top .avatar { width:44px; height:44px; font-size:18px; border-width:2px; }
+  .top b { font-size:17px; } .top small { display:block; color:var(--muted); }
+  .now { display:flex; gap:14px; align-items:center; background:var(--panel); border-radius:16px; padding:10px 12px; }
+  .ball { --c:var(--N); width:72px; height:72px; flex:none; border-radius:50%; display:grid; place-items:center; text-align:center; line-height:1; color:#0b1730; background:radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--c) 70%, #fff), var(--c) 55%); }
+  .ball.B{--c:var(--B);color:#fff} .ball.I{--c:var(--I);color:#fff} .ball.G{--c:var(--G);color:#04230f} .ball.O{--c:var(--O)}
+  .ball .l { font-size:14px; font-weight:700; } .ball .n { font-size:30px; font-weight:800; } .ball.empty .n { font-size:13px; font-weight:600; }
+  .now .t { flex:1; min-width:0; } .now .t b { font-size:15px; } .now .t div { color:var(--muted); font-size:13px; margin-top:3px; }
+  .mini { display:grid; grid-template-columns:repeat(5,1fr); grid-template-rows:repeat(5,1fr); gap:2px; width:46px; aspect-ratio:1; flex:none; }
+  .mini div { background:var(--off); border-radius:20%; font-size:0; } .mini div.on { background:var(--accent); }
+
+  .card { margin-top:12px; background:var(--panel); border-radius:18px; padding:8px; }
+  .hdr, .grid { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .hdr div { text-align:center; font-weight:900; font-size:26px; padding:6px 0; border-radius:10px; color:#0b1730; }
+  .hdr div:nth-child(1){background:var(--B);color:#fff} .hdr div:nth-child(2){background:var(--I);color:#fff} .hdr div:nth-child(3){background:var(--N)} .hdr div:nth-child(4){background:var(--G)} .hdr div:nth-child(5){background:var(--O)}
+  .grid { margin-top:6px; }
+  .cell { aspect-ratio:1; border-radius:12px; background:var(--panel2); font-size:clamp(20px,7vw,34px); font-weight:800; display:grid; place-items:center; position:relative; transition:background .15s, transform .1s; }
+  .cell:active { transform:scale(.94); }
+  .cell.called::after { content:""; position:absolute; top:5px; right:5px; width:9px; height:9px; border-radius:50%; background:var(--accent); }   /* gentle hint: this number has been called */
+  .cell.marked { background:var(--accent); color:#231a00; }
+  .cell.marked::before { content:""; position:absolute; inset:7px; border-radius:50%; border:3px solid rgba(35,26,0,.35); }
+  .cell.free { font-size:15px; letter-spacing:.04em; background:var(--accent); color:#231a00; }
+  .legend { color:var(--muted); font-size:12.5px; margin:8px 2px 0; }
+  .bingo { margin-top:14px; width:100%; padding:22px; font-size:30px; font-weight:900; border-radius:18px; background:linear-gradient(135deg,#ffd23f,#ff8a4c,#ff4d6d); color:#2b0b00; }
+  .bingo:disabled { background:var(--panel2); color:var(--muted); font-size:17px; font-weight:700; }
+  .msg { margin-top:10px; padding:12px 14px; border-radius:12px; background:var(--panel); font-weight:600; }
+  .msg.good { background:#1d5b36; } .msg.bad { background:#5b2330; }
+  .banner { position:fixed; left:12px; right:12px; top:12px; z-index:20; background:var(--accent); color:#231a00; border-radius:16px; padding:14px; text-align:center; font-weight:900; font-size:22px; box-shadow:0 8px 30px rgba(0,0,0,.5); }
+  .conn { font-size:12px; color:var(--muted); text-align:center; margin-top:14px; }
+</style>
+</head>
+<body>
+
+<!-- Step 1: join -->
+<section id="join" hidden>
+  <h1>🎱 Join the Bingo game</h1>
+  <p>Enter your details to get your bingo card. Your <b>name and photo</b> will appear on the TV while you play. Your email is only seen by the host.</p>
+  <form id="joinForm" autocomplete="on" novalidate>
+    <label for="name">Your name</label>
+    <input type="text" id="name" maxlength="24" autocomplete="given-name" required>
+    <label for="email">Email address</label>
+    <input type="email" id="email" maxlength="120" autocomplete="email" inputmode="email" required>
+    <label>Your photo (optional)</label>
+    <div class="photo">
+      <div class="avatar" id="preview" aria-hidden="true">📷</div>
+      <div style="flex:1">
+        <button type="button" class="ghost" id="pickPhoto">Take a selfie</button>
+        <input type="file" id="file" accept="image/*" capture="user" hidden>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="consent"><span>I agree my name and photo can be shown on the TV, and the host can email me about this game.</span></label>
+    <div class="err" id="joinErr" role="alert"></div>
+    <button class="big" id="joinBtn" type="submit">Get my card</button>
+  </form>
+</section>
+
+<!-- Step 2: play -->
+<section id="play" hidden>
+  <div class="top"><div class="avatar" id="myAvatar"></div><div><b id="myName"></b><small id="myStatus">Tap the numbers as they are called</small></div></div>
+  <div class="now">
+    <div class="ball empty" id="ball"><div><div class="l"></div><div class="n">Wait</div></div></div>
+    <div class="t"><b id="patName"></b><div id="callCount"></div><div id="recent"></div></div>
+    <div class="mini" id="patMini" aria-hidden="true"></div>
+  </div>
+  <div class="card">
+    <div class="hdr"><div>B</div><div>I</div><div>N</div><div>G</div><div>O</div></div>
+    <div class="grid" id="grid"></div>
+  </div>
+  <div class="legend">Tap a number to mark it when you hear it called. A yellow dot means that number has been called.</div>
+  <button class="bingo" id="bingo" disabled>Complete the pattern to call BINGO</button>
+  <div class="msg" id="msg" hidden role="status"></div>
+  <div class="conn" id="conn"></div>
+</section>
+<div class="banner" id="banner" hidden role="alert"></div>
+
+<script src="/shared.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let token = '', ME = null, S = null, photoData = '';
+try { token = localStorage.getItem('bingo-token') || ''; } catch (e) {}
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(async r => ({ ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) }));
+
+/* ---------- Photo: resized + re-encoded in the browser (256 px JPEG) before it is sent ---------- */
+$('pickPhoto').onclick = () => $('file').click();
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const s = Math.min(img.width, img.height), cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    cv.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 256, 256);
+    photoData = cv.toDataURL('image/jpeg', .82); URL.revokeObjectURL(url);
+    $('preview').innerHTML = `<img src="${photoData}" alt="Your photo">`; $('pickPhoto').textContent = 'Retake selfie';
+  };
+  img.onerror = () => { $('joinErr').textContent = 'That photo could not be read. Try another.'; };
+  img.src = url;
+};
+
+$('joinForm').onsubmit = async e => {
+  e.preventDefault(); $('joinErr').textContent = '';
+  const name = $('name').value.trim(), email = $('email').value.trim();
+  if (!name) return $('joinErr').textContent = 'Please enter your name.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return $('joinErr').textContent = 'Please enter a valid email address.';
+  if (!$('consent').checked) return $('joinErr').textContent = 'Please tick the box to continue.';
+  $('joinBtn').disabled = true; $('joinBtn').textContent = 'Joining…';
+  const r = await post('/api/join', { name, email, photo: photoData || undefined });
+  $('joinBtn').disabled = false; $('joinBtn').textContent = 'Get my card';
+  if (!r.ok) return $('joinErr').textContent = r.j.error || 'Could not join. Please try again.';
+  token = r.j.token; try { localStorage.setItem('bingo-token', token); } catch (e) {}
+  ME = r.j; showPlay();
+};
+
+/* ---------- Card ---------- */
+const marks = () => new Set(ME.marks);
+function showPlay() {
+  $('join').hidden = true; $('play').hidden = false;
+  $('myName').textContent = ME.name;
+  $('myAvatar').innerHTML = ME.hasPhoto ? `<img src="/api/photo/${ME.id}?v=${ME.pv}" alt="">` : esc(ME.name[0].toUpperCase());
+  $('grid').innerHTML = ME.card.map((n, i) => n === 0 ? `<div class="cell free" aria-label="Free space">FREE</div>` : `<button class="cell" data-n="${n}" aria-pressed="false" aria-label="${LETTERS[i % 5]} ${n}">${n}</button>`).join('');
+  render();
+}
+$('grid').onclick = e => {
+  const b = e.target.closest('[data-n]'); if (!b) return;
+  const n = +b.dataset.n, m = marks(), on = !m.has(n);
+  on ? m.add(n) : m.delete(n); ME.marks = [...m]; render();
+  post('/api/mark', { token, n, on });
+};
+function render() {
+  if (!ME) return;
+  const called = new Set(S ? S.called : []), m = marks();
+  document.querySelectorAll('#grid [data-n]').forEach(b => { const n = +b.dataset.n; b.classList.toggle('marked', m.has(n)); b.classList.toggle('called', called.has(n)); b.setAttribute('aria-pressed', m.has(n)); });
+  if (!S) return;
+  const c = S.called, last = c[c.length - 1], p = patternOf(S.pattern);
+  $('ball').className = 'ball' + (last ? ' ' + letterOf(last) : ' empty');
+  $('ball').innerHTML = last ? `<div><div class="l">${letterOf(last)}</div><div class="n">${last}</div></div>` : '<div><div class="l"></div><div class="n">Wait</div></div>';
+  $('patName').textContent = p.name; $('callCount').textContent = `${c.length} of 75 called${S.running ? '' : c.length ? ' · paused' : ''}`;
+  $('recent').textContent = c.length > 1 ? 'Before: ' + c.slice(-5, -1).reverse().map(n => letterOf(n) + n).join('  ') : '';
+  $('patMini').innerHTML = miniHTML(p.frames[0]);
+  const covered = new Set([...m].filter(x => called.has(x))), ok = winCheck(ME.card, covered, S.pattern);
+  $('bingo').disabled = !ok; $('bingo').textContent = ok ? '🎉 BINGO!' : 'Complete the pattern to call BINGO';
+}
+$('bingo').onclick = async () => {
+  $('bingo').disabled = true;
+  const r = await post('/api/claim', { token });
+  const msg = $('msg'); msg.hidden = false; msg.textContent = r.j.msg || r.j.error || 'Something went wrong.'; msg.className = 'msg ' + (r.j.ok ? 'good' : 'bad'); render();
+};
+
+/* ---------- Live game state ---------- */
+let seenFx = null, gameId = null, bannerT;
+async function loadMe() {
+  const r = await fetch('/api/me?token=' + encodeURIComponent(token));
+  if (r.status === 404) { try { localStorage.removeItem('bingo-token'); } catch (e) {} token = ''; ME = null; $('play').hidden = true; $('join').hidden = false; return; }
+  ME = await r.json(); showPlay();
+}
+function onState(s) {
+  S = s;
+  if (gameId !== null && s.gameId !== gameId && token) { $('msg').hidden = true; loadMe(); }   // host started a new game: new card
+  gameId = s.gameId;
+  if (seenFx === null) seenFx = s.fx.seq;
+  else if (s.fx.seq !== seenFx) {
+    seenFx = s.fx.seq;
+    if (['bingo', 'house', 'winner'].includes(s.fx.kind)) {
+      const mine = ME && s.fx.pid === ME.id;
+      $('banner').textContent = mine ? '🎉 You have BINGO!' : `🎉 ${s.fx.name ? s.fx.name + ' has' : 'We have a'} BINGO!`;
+      $('banner').hidden = false; clearTimeout(bannerT); bannerT = setTimeout(() => $('banner').hidden = true, 8000);
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    } else if (s.fx.kind === 'clear') $('banner').hidden = true;
+  }
+  if (!s.joinOpen && !token) { $('joinBtn').disabled = true; $('joinErr').textContent = 'Joining is closed for this game.'; }
+  render();
+}
+if (token) loadMe().catch(() => {}); else $('join').hidden = false;
+connect(onState, ok => { $('conn').textContent = ok ? '' : 'Reconnecting…'; });
+</script>
+</body>
+</html>
